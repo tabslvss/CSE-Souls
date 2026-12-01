@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
+import { gunzipSync } from 'node:zlib';
 import { WebSocket } from 'ws';
+import { decodeReplayPayload, readReplayFileHeader, REPLAY_HEADER_BYTES } from '../../shared/replayCodec.js';
 import { FLAG_ATTACK, FLAG_RUN, type PlayerSnapshot, type ServerMessage } from '../../shared/protocol.js';
 import type { BossReplay, ReplaySummary } from '../../shared/replay.js';
 
@@ -82,7 +84,14 @@ test('real multiplayer boss encounter is saved once and can be read without chan
       assert.ok(teammate.some((r) => r.id === found!.id), 'the same fight belongs in both participants lists');
       assert.ok(teammate.every((r) => r.participants.includes(clients[1].username)));
       const profile = await (await clients[0].request('/api/profile')).json();
-      const data = await (await clients[0].request(`/api/replays/${found.id}`)).json() as BossReplay;
+      const file = new Uint8Array(await (await clients[0].request(`/api/replays/${found.id}`)).arrayBuffer());
+      const data: BossReplay = decodeReplayPayload(new Uint8Array(gunzipSync(file.subarray(REPLAY_HEADER_BYTES))));
+      assert.equal(readReplayFileHeader(file), gunzipSync(file.subarray(REPLAY_HEADER_BYTES)).length);
+      const download = await clients[0].request(`/api/replays/${found.id}/download`);
+      assert.equal(download.headers.get('content-disposition'), `attachment; filename="cse-souls-replay-${found.id}.csr"`);
+      assert.equal(download.headers.get('x-content-type-options'), 'nosniff');
+      assert.ok(teammate.every((r) => Date.parse(r.deletesAt) > Date.now()));
+      assert.equal((await clients[0].request('/api/replays?scope=all&player=%3Cb%3E')).status, 400);
       assert.ok(data.frames.length > 10);
       assert.ok(data.events.some((e) => e.event.k === 'bossTell'));
       assert.equal(data.outcome, 'reset');

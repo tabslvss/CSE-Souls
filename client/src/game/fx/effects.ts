@@ -980,6 +980,18 @@ export class GameFx {
     }
   }
 
+  /** Puts out every arrow, spell, heavy wave and lance in flight, with no burst. For a replay seeking to another moment. */
+  clearProjectiles(): void {
+    for (const p of this.projectiles) {
+      if (!p.active) continue;
+      this.hideProjectileMesh(p);
+      p.active = false;
+      p.mesh = null;
+    }
+    this.arcane.clearShots();
+    this.heavy.clearShots();
+  }
+
   /** On a 'shotEnd' event. pos is where the server says it ended. */
   endProjectile(id: number, pos: Position, hit: boolean, style: StyleRef = 'arrow'): void {
     if (styleName(style) === 'magic') {

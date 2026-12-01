@@ -20,28 +20,33 @@ export function HudPreview() {
   );
 }
 
-/** Only what really works in the game right now. The pause menu shows this same list. */
-const CONTROLS: Array<{ action: InputAction; label: string; padLabel?: string }> = [
-  { action: 'move', label: 'Move' },
-  { action: 'look', label: 'Look around' },
-  { action: 'run', label: 'Run', padLabel: 'Run (hold)' },
-  { action: 'jump', label: 'Jump' },
-  { action: 'roll', label: 'Dodge roll', padLabel: 'Dodge roll (tap)' },
-  { action: 'attack', label: 'Attack' },
-  { action: 'heavy', label: 'Heavy attack (hold to charge)' },
-  { action: 'lock', label: 'Lock on to an enemy' },
-  { action: 'potion', label: 'Drink a healing potion' },
-  { action: 'interact', label: 'Open a chest, or rest at a Binary Grace' },
-  { action: 'map', label: 'Map and travel' },
-  { action: 'zoom', label: 'Camera distance' },
-  { action: 'pause', label: 'Pause' },
+/**
+ * Only what really works in the game right now. The pause menu shows this same list,
+ * with the short labels so it fits on one screen.
+ */
+const CONTROLS: Array<{ action: InputAction; label: string; short: string; padLabel?: string; padShort?: string }> = [
+  { action: 'move', label: 'Move', short: 'Move' },
+  { action: 'look', label: 'Look around', short: 'Look' },
+  { action: 'run', label: 'Run', short: 'Run', padLabel: 'Run (hold)', padShort: 'Run (hold)' },
+  { action: 'jump', label: 'Jump', short: 'Jump' },
+  { action: 'roll', label: 'Dodge roll', short: 'Dodge roll', padLabel: 'Dodge roll (tap)', padShort: 'Dodge (tap)' },
+  { action: 'attack', label: 'Attack', short: 'Attack' },
+  { action: 'heavy', label: 'Heavy attack (hold to charge)', short: 'Heavy attack' },
+  { action: 'lock', label: 'Lock on to an enemy', short: 'Lock on' },
+  { action: 'potion', label: 'Drink a healing potion', short: 'Drink potion' },
+  { action: 'interact', label: 'Open a chest, or rest at a Binary Grace', short: 'Open chest / rest' },
+  { action: 'map', label: 'Map and travel', short: 'Map' },
+  { action: 'zoom', label: 'Camera distance', short: 'Camera zoom' },
+  { action: 'pause', label: 'Pause', short: 'Pause' },
 ];
 
 /** The rows for this device. Actions with no button on it are left out. */
-export function controlsFor(device: InputDevice): Array<{ action: InputAction; label: string }> {
-  return CONTROLS.filter(({ action }) => hasGlyph(action, device)).map(({ action, label, padLabel }) => ({
+export function controlsFor(device: InputDevice, compact = false): Array<{ action: InputAction; label: string }> {
+  return CONTROLS.filter(({ action }) => hasGlyph(action, device)).map(({ action, label, short, padLabel, padShort }) => ({
     action,
-    label: device === 'keyboard' ? label : padLabel ?? label,
+    label: compact
+      ? (device === 'keyboard' ? short : padShort ?? padLabel ?? short)
+      : (device === 'keyboard' ? label : padLabel ?? label),
   }));
 }
 

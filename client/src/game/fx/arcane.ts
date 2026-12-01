@@ -802,6 +802,22 @@ export class ArcaneFx {
     p.tipA = p.tipB = -1;
   }
 
+  /** Puts out every bolt, crescent and falling meteor at once, with no burst. For a replay seeking to another moment. */
+  clearShots(): void {
+    for (const bolt of this.bolts) if (bolt.active) this.closeBolt(bolt);
+    for (const crescent of this.crescents) {
+      if (!crescent.active) continue;
+      crescent.id = -1;
+      this.closeCrescent(crescent);
+    }
+    for (const m of this.meteors) {
+      if (!m.active) continue;
+      if (m.blast < 0) this.closeMeteor(m);
+      m.active = false;
+      m.galaxy.visible = false;
+    }
+  }
+
   /* ---------- A shot ending ---------- */
 
   /** A bolt or crescent ended where the server says it did. hit is false when it just ran out of range. */

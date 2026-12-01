@@ -182,6 +182,11 @@ const FALLBACK_BODY = BODIES.deer;
 const loader = new GLTFLoader();
 const files = new Map<string, Promise<{ scene: THREE.Group; clips: Map<string, THREE.AnimationClip> }>>();
 
+/** Starts (or reuses) the download of a creature's model, so a body made later attaches it at once. */
+export function preloadCreatureModel(id: string): Promise<unknown> {
+  return loadBody(id);
+}
+
 function loadBody(id: string) {
   let file = files.get(id);
   if (!file) {
@@ -465,6 +470,11 @@ export class CreatureField implements LockSource {
   private readonly pendingSpawns = new Map<number, { x: number; z: number; at: number }>();
   /** The body whose look drives bossLight. */
   private lightOwner: number | null = null;
+  /**
+   * The clock snapshots are timed and drawn by, in ms. The live game leaves it on performance.now(); the replay
+   * viewer swaps in its playback clock, so pausing, speed and seeking move the bodies with it.
+   */
+  now: () => number = () => performance.now();
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -478,7 +488,7 @@ export class CreatureField implements LockSource {
 
   /** A new snapshot. Bodies that stop being mentioned are cleaned up in update. */
   applySnapshot(list: CreatureSnapshot[]): void {
-    const now = performance.now();
+    const now = this.now();
     for (const [id, kindIndex, x, z, yaw, state, health] of list) {
       const kind = CREATURES[kindIndex];
       if (!kind) continue;
@@ -495,6 +505,16 @@ export class CreatureField implements LockSource {
       if (body.frames.length > MAX_FRAMES_KEPT) body.frames.shift();
       body.lastSeen = now;
     }
+  }
+
+  /**
+   * Drops a body and everything it drew, at once, as if it had left view. The next snapshot that names it builds it
+   * fresh. For the replay viewer's seeking; the live game never calls it.
+   */
+  forget(id: number): void {
+    const body = this.bodies.get(id);
+    this.pendingSpawns.delete(id);
+    if (body) this.remove(body);
   }
 
   /** Where to aim effects on this creature, right now. */
@@ -645,7 +665,7 @@ export class CreatureField implements LockSource {
       if (kill) this.die(body);
       return;
     }
-    const now = performance.now();
+    const now = this.now();
     this.showBar(body);
     body.barUntil = now + BAR_SHOW_MS;
     if (mine) {
@@ -669,7 +689,7 @@ export class CreatureField implements LockSource {
    */
   update(realSeconds: number, animSeconds: number, flashSeconds = realSeconds): void {
     this.flashSeconds = flashSeconds;
-    const now = performance.now();
+    const now = this.now();
     const renderTime = now - INTERPOLATION_DELAY_MS;
     const cameraX = this.camera.position.x;
     const cameraZ = this.camera.position.z;
@@ -732,7 +752,7 @@ export class CreatureField implements LockSource {
       return;
     }
     // Its body (or its model) isn't here yet, or still shows the old corpse: start it when it is.
-    this.pendingSpawns.set(id, { x, z, at: performance.now() });
+    this.pendingSpawns.set(id, { x, z, at: this.now() });
   }
 
   /** Phase 1 or 2, from every 'b'. Cheap to call again with the same phase. */
@@ -932,7 +952,7 @@ export class CreatureField implements LockSource {
     const body: Body = {
       id, kind, spec, root,
       frames: [],
-      lastSeen: performance.now(),
+      lastSeen: this.now(),
       x, z, yaw, state, health,
       model: null, mixer: null, clips: null, materials: [], action: null, clipName: '',
       far: 0, flash: 0, recoilX: 0, recoilZ: 0, lunge: 0,
@@ -998,7 +1018,7 @@ export class CreatureField implements LockSource {
       body.look = look;
       const pending = this.pendingSpawns.get(body.id);
       this.pendingSpawns.delete(body.id);
-      const since = pending ? (performance.now() - pending.at) / 1000 : Infinity;
+      const since = pending ? (this.now() - pending.at) / 1000 : Infinity;
       if (pending && since < SPAWN_SECONDS && !body.dead) look.materialize(pending.x, pending.z, SPAWN_SECONDS - since);
       if (body.dead) look.die();
     } else if (body.boss) {
@@ -1157,7 +1177,7 @@ export class CreatureField implements LockSource {
         body.look.revive();
         const pending = this.pendingSpawns.get(body.id);
         this.pendingSpawns.delete(body.id);
-        const since = pending ? (performance.now() - pending.at) / 1000 : Infinity;
+        const since = pending ? (this.now() - pending.at) / 1000 : Infinity;
         if (pending && since < SPAWN_SECONDS) body.look.materialize(pending.x, pending.z, SPAWN_SECONDS - since);
       }
     }

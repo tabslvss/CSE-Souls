@@ -661,55 +661,63 @@ export function GamePage() {
         <div className="game__menu">
           <PadHints hints={PAUSE_HINTS} />
           <div ref={menuRef} className="game__menu-card" data-pad-scope="pause">
-            <h1 className="menu-title">Paused</h1>
-            <GpuNotice className="gpu-notice--game" />
-            <div className="game__menu-buttons">
-              <button type="button" className="btn btn--primary btn--large game__play" data-pad-default onClick={play}>
-                {device === 'keyboard' ? 'Click to Play' : <>Press <ActionGlyph action="confirm" /> to Play</>}
-              </button>
-              <button ref={settingsButton} type="button" className="btn game__open-settings" onClick={() => showSettings(true)}>
-                Settings
-              </button>
-            </div>
-            <section className="game__duel-menu" aria-label="Player duels">
-              <h2>1v1 Duel</h2>
-              {duel && <p role="status">{DUEL_TEXT[duel.phase](duel.opponent)}</p>}
+            <div className="game__menu-main">
+              <h1 className="menu-title">Paused</h1>
+              <GpuNotice className="gpu-notice--game" />
               <div className="game__menu-buttons">
-                {duel?.phase === 'incoming' ? (
-                  <>
-                    <button type="button" className="btn btn--small" onClick={() => sendDuel({ t: 'duelReply', id: duel.id, accept: true })}>Accept</button>
-                    <button type="button" className="btn btn--small" onClick={() => sendDuel({ t: 'duelReply', id: duel.id, accept: false })}>Decline</button>
-                  </>
-                ) : duel?.phase === 'outgoing' || duel?.phase === 'active' ? (
-                  <button type="button" className="btn btn--small" onClick={() => sendDuel({ t: 'duelCancel', id: duel.id })}>
-                    {duel.phase === 'active' ? 'Forfeit Duel' : 'Cancel Challenge'}
-                  </button>
-                ) : !partyBusy && !!duelOptions.length && (
-                  <>
-                    <select className="btn btn--small" aria-label="Duel opponent" value={duelOptions.some(({ id }) => id === opponentId) ? opponentId : 0} onChange={(event) => setOpponentId(Number(event.target.value))}>
-                      <option value={0}>Choose a player</option>
-                      {duelOptions.map(({ id, username }) => <option key={id} value={id}>{username}</option>)}
-                    </select>
-                    <button type="button" className="btn btn--small" disabled={!duelOptions.some(({ id }) => id === opponentId)}
-                      onClick={() => sendDuel({ t: 'challenge', player: opponentId })}>Challenge</button>
-                  </>
-                )}
+                <button type="button" className="btn btn--primary btn--large game__play" data-pad-default onClick={play}>
+                  {device === 'keyboard' ? 'Click to Play' : <>Press <ActionGlyph action="confirm" /> to Play</>}
+                </button>
+                <button ref={settingsButton} type="button" className="btn game__open-settings" onClick={() => showSettings(true)}>
+                  Settings
+                </button>
               </div>
-            </section>
-            <PartyMenu state={party} battle={partyBattle} parties={partyDirectory} online={hud?.opponents ?? []}
-              myId={hud?.me?.id} soloBusy={soloBusy} send={sendParty} />
-            <dl className="game__keys">
-              {controlsFor(device).map(({ action, label }) => (
-                <div key={action}>
-                  <dt><ActionGlyph action={action} /></dt>
-                  <dd>{label}</dd>
-                </div>
-              ))}
-            </dl>
-            <div className="game__menu-links">
-              <Link to="/create">Edit Character</Link>
-              <Link to="/">Leave Game</Link>
+              <div className="game__menu-social">
+                <section className="game__duel-menu" aria-label="Player duels">
+                  <h2>1v1 Duel</h2>
+                  {duel && <p role="status">{DUEL_TEXT[duel.phase](duel.opponent)}</p>}
+                  {!duel && !partyBusy && !duelOptions.length && <p className="game__menu-note">No one to challenge.</p>}
+                  <div className="game__menu-buttons">
+                    {duel?.phase === 'incoming' ? (
+                      <>
+                        <button type="button" className="btn btn--small" onClick={() => sendDuel({ t: 'duelReply', id: duel.id, accept: true })}>Accept</button>
+                        <button type="button" className="btn btn--small" onClick={() => sendDuel({ t: 'duelReply', id: duel.id, accept: false })}>Decline</button>
+                      </>
+                    ) : duel?.phase === 'outgoing' || duel?.phase === 'active' ? (
+                      <button type="button" className="btn btn--small" onClick={() => sendDuel({ t: 'duelCancel', id: duel.id })}>
+                        {duel.phase === 'active' ? 'Forfeit Duel' : 'Cancel Challenge'}
+                      </button>
+                    ) : !partyBusy && !!duelOptions.length && (
+                      <>
+                        <select className="btn btn--small" aria-label="Duel opponent" value={duelOptions.some(({ id }) => id === opponentId) ? opponentId : 0} onChange={(event) => setOpponentId(Number(event.target.value))}>
+                          <option value={0}>Choose a player</option>
+                          {duelOptions.map(({ id, username }) => <option key={id} value={id}>{username}</option>)}
+                        </select>
+                        <button type="button" className="btn btn--small" disabled={!duelOptions.some(({ id }) => id === opponentId)}
+                          onClick={() => sendDuel({ t: 'challenge', player: opponentId })}>Challenge</button>
+                      </>
+                    )}
+                  </div>
+                </section>
+                <PartyMenu state={party} battle={partyBattle} parties={partyDirectory} online={hud?.opponents ?? []}
+                  myId={hud?.me?.id} soloBusy={soloBusy} send={sendParty} />
+              </div>
+              <div className="game__menu-links">
+                <Link to="/create">Edit Character</Link>
+                <Link to="/">Leave Game</Link>
+              </div>
             </div>
+            <section className="game__menu-controls" aria-label="Controls">
+              <h2>Controls</h2>
+              <dl className="game__keys">
+                {controlsFor(device, true).map(({ action, label }) => (
+                  <div key={action}>
+                    <dt><ActionGlyph action={action} /></dt>
+                    <dd>{label}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
           </div>
         </div>
       )}

@@ -231,7 +231,10 @@ Hartlof The Bull's shared encounter is recorded automatically when it engages a 
 resets after everyone leaves or falls, the server saves one recording for the whole encounter. Open
 **Replays** in the navigation (`/replays`) to select a recording, orbit/pan/zoom the spectator camera,
 pause, seek backward or forward, and play at 0.25x, 0.5x, 1x or 2x speed. Any logged-in player can watch
-these public-world encounters. Fights from before this feature was installed cannot be recovered.
+these public-world encounters. Replays are deleted 24 hours after the fight ends; each list card shows
+how long is left (for example "Deleted in 5h") and has a **Download** button, as does the viewer. A
+downloaded `.csr` file can be watched later with **Open replay file** on `/replays`: it is read entirely in
+the browser and never uploaded.
 
 The list defaults to **My fights**, which includes encounters containing your account's username
 (across your character saves, including group fights). Choose **All players** to browse all retained
@@ -242,18 +245,44 @@ filters, not private recordings: logged-in players can still open shared replay 
 This implements temporal recording and reconstruction, beyond ordinary CRUD: the authoritative
 30 Hz simulation is sampled at 10 Hz, while combat events are timestamped every tick so events between
 snapshots are retained. Participants within 65 meters of the arena have their appearance and stats
-copied at first observation; later account changes do not rewrite old characters. Full snapshots allow
+copied at first observation; later account changes do not rewrite old characters. Decoded frames allow
 binary-search seeking without replaying all previous inputs. Playback interpolates positions and angles
 and derives temporary effects from recording time, so seeking backward clears later effects. It never
 opens a gameplay WebSocket or changes live health, rewards, or progress.
 
-`shared/replay.ts` defines the versioned format and timeline search. `replayRecorder.ts` observes
-encounter boundaries; `replayStore.ts` writes metadata and chunks of 100 snapshots with their events in
-one PostgreSQL transaction. Migration `005_boss_replays.sql` adds the tables automatically. The GET
-endpoints `/api/replays` and `/api/replays/:id` require the existing verified JWT. Completed recordings
-persist in the database volume across container restarts. Recordings stop at 15 minutes or approximately
-16 MiB of serialized in-memory data, and the latest 100 recordings are retained. A limit ends recording,
-not the live fight. Save failures are logged and do not stop the simulation.
+**Format.** `shared/replayCodec.ts` stores one compact file per encounter, shared by everyone in it. A
+roster holds each fighter's username, class, look, level and stats once; frames and events refer to
+fighters by id. Every value is a whole number (positions in cm, angles in 1/10000 rad, timers in
+hundredths of a second, health in tenths) written as variable-length integers. A full keyframe is stored
+every 3 seconds; frames in between store only the values that changed, as differences. Events use a fixed
+schema per kind instead of field names. The payload is gzip compressed behind a 9 byte header
+(`CSRP` magic, format version, payload length). A simulated 4-player fight went from about 350 KB per
+minute (the old JSON chunks) to about 17 KB per minute.
+
+**Storage and retention.** `replayRecorder.ts` observes encounter boundaries; `replayStore.ts` encodes the
+finished fight and saves the file as one `bytea` row in `boss_replays` (migration
+`008_compact_replays.sql`, which replaced the old JSON tables and dropped their recordings). A job in the
+app server runs at start and every 10 minutes: `DELETE FROM boss_replays WHERE ended_at < now() - interval
+'24 hours'`. Every replay query also hides older rows, so an expired replay is gone at once even before the
+job runs. At most 500 recordings are kept as a storage cap. Recordings stop at 15 minutes or 24 fighters;
+a limit ends recording, not the live fight. Save failures are logged and do not stop the simulation.
+
+**Routes.** All need the verified JWT; none change state. `GET /api/replays` lists live replays
+(`scope` is `mine` or `all`; `player` must be 1 to 20 letters or digits; `limit` 1 to 100 and `offset` 0
+to 10000 are checked; SQL is parameterized). `GET /api/replays/:id` returns the `.csr` file for the viewer
+and `GET /api/replays/:id/download` returns it as an attachment named `cse-souls-replay-<id>.csr`. Both
+check the id against `^[1-9][0-9]{0,17}$` and send `application/octet-stream`, `nosniff` and
+`Cache-Control: no-store`.
+
+**Security.** A file from the server and a file from disk go through the same checks
+(`client/src/game/replay/replayFile.ts` and `decodeReplayPayload`). Files over 8 MB are refused before
+reading. Decompression is streamed and stops at the length the header states (at most 24 MB), so a
+small file cannot expand into a huge one. The magic and version must match, and the payload must end
+exactly where the data ends. Counts are capped (24 fighters, 10,000 frames, 200,000 events). Every value
+is range checked; class, look, event kind, boss move, weapon style and other ids must be in their lists;
+usernames must match the signup rule. Objects are built only from the codec's fixed schema, so unknown or
+prototype keys never get in, and a recording holds no URLs, HTML or CSS. Any failure shows "This replay
+file is damaged or not a CSE Souls replay." Names are shown only as React text or `textContent`.
 
 The viewer reuses the world and character assets in a separate scene. It reconstructs positions, health,
 player actions, and a combat event timeline; it is not a screen recording. Boss animation, warning shapes,
@@ -266,7 +295,8 @@ the app restarts; a completed recording whose database write fails is also lost.
 Wanderer's Hearth through the golden fog gate to Hartlof The Bull, and fight. Defeat it, or leave/disconnect and allow about six seconds for
 the boss to reset. Open `/replays` and refresh. Select the encounter, pause, scrub backward, and change
 speed. With two accounts in the arena, verify both are in the same recording. Restart the containers
-and reopen the saved replay to demonstrate persistence.
+and reopen the saved replay to demonstrate persistence. Download it, then open the file with **Open replay
+file** to watch it locally.
 
 **Automated checks:** from `server`, run `node --import tsx --test test/replay.test.ts test/world.test.ts`.
 The opt-in live test creates two accounts and walks them through an actual encounter (about a minute):

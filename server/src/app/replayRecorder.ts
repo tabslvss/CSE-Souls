@@ -1,4 +1,5 @@
-import type { BossReplay, ReplayEvent, ReplayFrame } from '../../../shared/replay.js';
+import { MAX_REPLAY_ROSTER } from '../../../shared/replayCodec.js';
+import { REPLAY_VERSION, type BossReplay, type ReplayEvent, type ReplayFrame } from '../../../shared/replay.js';
 import type { GameEvent, PlayerInfo } from '../../../shared/protocol.js';
 import { TICK_RATE } from '../../../shared/sim.js';
 
@@ -30,14 +31,14 @@ export class ReplayRecorder {
       this.startTick = sample.tick;
       this.bytes = 0;
       this.active = {
-        ...this.header, version: 1, startedAt: new Date().toISOString(), durationMs: 0,
+        ...this.header, version: REPLAY_VERSION, startedAt: new Date().toISOString(), durationMs: 0,
         outcome: 'reset', participants: [], frames: [], events: [],
       };
     }
     const replay = this.active;
     const ms = Math.round((sample.tick - this.startTick) * 1000 / TICK_RATE);
     for (const info of sample.participants) {
-      if (!replay.participants.some((p) => p.id === info.id)) {
+      if (replay.participants.length < MAX_REPLAY_ROSTER && !replay.participants.some((p) => p.id === info.id)) {
         // Copy appearance/stats: later upgrades must not rewrite a recording.
         replay.participants.push(structuredClone(info));
       }

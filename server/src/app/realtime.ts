@@ -23,7 +23,8 @@ import { Mode } from './creatures.js';
 import { ProgressStore } from './progress.js';
 import { ReplayRecorder } from './replayRecorder.js';
 import { saveReplay } from './replayStore.js';
-import { BOSS_ARENA } from '../../../shared/boss.js';
+import { BOSS_ARENA, packStance, packStunLeft } from '../../../shared/boss.js';
+import type { BossSnapshot } from '../../../shared/protocol.js';
 import { CREATURE_BY_ID } from '../../../shared/creatures.js';
 import { sessions } from './sessions.js';
 
@@ -264,6 +265,14 @@ function recordBossFight(): void {
   if (!boss) return;
   const nearby = world.players.filter((p) => Math.hypot(p.state.x - BOSS_ARENA.x, p.state.z - BOSS_ARENA.z) <= 65);
   const ids = new Set(nearby.map((p) => p.id));
+  // The boss bar exactly as fighters get it (combat.ts beginSnapshots), so a replay shows the phase, stun and crater.
+  let bar: BossSnapshot | undefined;
+  const b = boss.boss;
+  if (b && boss.alive) {
+    bar = [boss.id, boss.kindIndex, Math.ceil(boss.health), Math.ceil(boss.maxHealth), packStance(b.stance, b.stanceMax),
+      packStunLeft(b.stunned ? boss.timer : 0), world.arena.count, b.phase];
+    if (b.cratered) bar.push(Math.round(b.craterX * 100) / 100, Math.round(b.craterZ * 100) / 100);
+  }
   replayRecorder.observe({
     tick: world.tickNumber, engaged: boss.boss?.engaged ?? false, alive: boss.alive,
     participants: nearby.map((p) => p.info),
@@ -271,6 +280,7 @@ function recordBossFight(): void {
       players: nearby.map((p) => packSnapshot(p.id, p.state)),
       boss: [boss.id, boss.kindIndex, boss.x, boss.z, boss.yaw, boss.visual, boss.alive ? Math.ceil(boss.health / boss.kind.health * 100) : 0],
       hp: boss.health, stance: boss.boss?.stance ?? 0,
+      ...(bar ? { b: bar } : {}),
     },
     events: world.replayEvents().filter((e) =>
       ('c' in e && e.c === boss.id) || ('by' in e && typeof e.by === 'number' && ids.has(e.by)) || ('v' in e && typeof e.v === 'number' && ids.has(e.v)) ||

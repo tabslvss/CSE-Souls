@@ -1,4 +1,4 @@
-import type { CreatureSnapshot, GameEvent, PlayerInfo, PlayerSnapshot } from './protocol.js';
+import type { BossSnapshot, CreatureSnapshot, GameEvent, PlayerInfo, PlayerSnapshot } from './protocol.js';
 
 export type ReplayOutcome = 'victory' | 'reset' | 'limit';
 export interface ReplayFrame {
@@ -7,10 +7,25 @@ export interface ReplayFrame {
   boss: CreatureSnapshot;
   hp: number;
   stance: number;
+  /**
+   * Version 2 on: the boss bar exactly as fighters got it in their snapshot (max health, packed stance, stun left,
+   * fighters, phase and the awakening's crater), so the viewer can show the phase 2 look, the stun and the crater.
+   * Left out by version 1, and while the boss is down.
+   */
+  b?: BossSnapshot;
 }
 export interface ReplayEvent { ms: number; event: GameEvent }
+/**
+ * 1: frames and events. 2: frames also carry the boss bar (b). A viewer reads both; anything it doesn't know of a
+ * newer version it leaves out.
+ */
+export type ReplayVersion = 1 | 2;
+export const REPLAY_VERSION: ReplayVersion = 2;
+export function isSupportedReplayVersion(version: unknown): version is ReplayVersion {
+  return version === 1 || version === 2;
+}
 export interface BossReplay {
-  version: 1;
+  version: ReplayVersion;
   mapVersion: number;
   startedAt: string;
   durationMs: number;
@@ -29,6 +44,8 @@ export interface ReplaySummary {
   outcome: ReplayOutcome;
   bossName: string;
   participants: string[];
+  /** When the server deletes it: 24 hours after the fight ended. */
+  deletesAt: string;
 }
 
 /** Binary search keeps seeking cheap even for a long recording. */

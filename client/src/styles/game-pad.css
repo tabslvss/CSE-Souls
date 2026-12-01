@@ -6,14 +6,9 @@
 
 /* ---------- Room for the hint bar ---------- */
 
+/* pages.css already keeps the card clear of the hint bar (--menu-hints-room). */
 html.pad-active .game__menu {
-  padding-bottom: 60px;
-}
-
-html.pad-active .game__menu-card {
-  width: min(94vw, 640px);
-  max-height: calc(94vh - 60px);
-  gap: 16px;
+  padding-bottom: 56px;
 }
 
 /* While a menu's hint bar is up, the health bars and Binary Dust rise above it instead of hiding behind it. */
@@ -50,28 +45,9 @@ html.pad-active .game__play .input-glyph {
   height: 28px;
 }
 
-/* Two columns of controls keep the whole card on screen, so the highlight never has to scroll it. */
-html.pad-active .game__keys {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 28px;
-  row-gap: 6px;
-}
-
-html.pad-active .game__keys > div {
-  justify-content: flex-start;
-  min-height: 30px;
-}
-
+/* Controller pictures are a little wider than key caps. */
 html.pad-active .game__keys dt {
-  flex: none;
-  justify-content: center;
-  min-width: 34px;
-}
-
-@media (max-width: 560px) {
-  html.pad-active .game__keys {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  min-width: 3.4em;
 }
 
 /* The two links read as buttons on a controller, with room for the highlight. */
@@ -82,7 +58,7 @@ html.pad-active .game__menu-links {
 html.pad-active .game__menu-links a {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  min-height: 38px;
   padding: 0 16px;
   box-shadow: inset 0 0 0 1px rgba(201, 164, 92, 0.22);
   text-decoration: none;

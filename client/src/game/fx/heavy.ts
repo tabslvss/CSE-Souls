@@ -1376,6 +1376,11 @@ export class HeavyFx {
     }
   }
 
+  /** Puts out every wave and lance in flight at once, with no burst. For a replay seeking to another moment. */
+  clearShots(): void {
+    for (const s of this.shots) if (s.active) this.closeShot(s);
+  }
+
   private closeShot(s: Shot): void {
     if (!s.ending) {
       if (s.wave) {

@@ -576,6 +576,11 @@ export class BossFx {
     this.awaken.reset(owner);
   }
 
+  /** Puts out every boss projectile in flight at once, with no burst. For a replay seeking to another moment. */
+  clearShots(): void {
+    for (const shot of this.shots) if (shot.active) this.endShot(shot);
+  }
+
   private closeWarnings(owner: number): void {
     for (const decal of this.decals) {
       if (decal.active && decal.owner === owner && decal.closing < 0 && decal.sinceHit < 0) decal.closing = 0;

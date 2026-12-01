@@ -41,7 +41,9 @@ import {
 } from './avatarSources.js';
 import { loadPublicKey } from './keys.js';
 import { attachRealtime, canSwitchSave, forgetSave, onlineCount, seatedSlot } from './realtime.js';
+import { REPLAY_RETENTION_SQL, startReplayRetention } from './replayStore.js';
 import { sessions } from './sessions.js';
+import { MAX_REPLAY_FILE_BYTES, REPLAY_FILE_EXTENSION } from '../../../shared/replayCodec.js';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const PUBLIC_DIR = path.resolve('public');
@@ -49,6 +51,7 @@ const USERNAME_PATTERN = /^[A-Za-z0-9]{3,20}$/;
 
 await prepareDatabase();
 const publicKey = await loadPublicKey();
+startReplayRetention();
 
 const app = express();
 installBaseMiddleware(app);
@@ -87,29 +90,63 @@ function requireXsrf(req: Request, res: Response, next: NextFunction): void {
 const stateChange = [rejectCrossOrigin, requireAuth, requireXsrf];
 
 // All signed-in players may spectate completed public-world encounters. No replay API writes game state.
+// Replays are kept 24 hours (replayStore.ts); every query here also hides older ones before the cleanup runs.
+const REPLAY_ID = /^[1-9][0-9]{0,17}$/;
+/** A part of a username: the signup rule's characters only, so it can't carry LIKE wildcards or markup. */
+const PLAYER_FILTER = /^[A-Za-z0-9]{1,20}$/;
+const LIVE_REPLAY = `ended_at > now() - ${REPLAY_RETENTION_SQL}`;
+
+function queryInt(value: unknown, fallback: number, min: number, max: number): number | null {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'string' || !/^[0-9]{1,6}$/.test(value)) return null;
+  const n = Number(value);
+  return n >= min && n <= max ? n : null;
+}
+
 app.get('/api/replays', requireAuth, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const scope = req.query.scope ?? 'mine';
   if (scope !== 'mine' && scope !== 'all') {
     res.status(400).json({ error: 'Choose your fights or all players.' }); return;
   }
+  const player = req.query.player ?? '';
+  if (typeof player !== 'string' || (player !== '' && !PLAYER_FILTER.test(player))) {
+    res.status(400).json({ error: 'Usernames use only letters and numbers.' }); return;
+  }
+  const limit = queryInt(req.query.limit, 100, 1, 100);
+  const offset = queryInt(req.query.offset, 0, 0, 10_000);
+  if (limit === null || offset === null) {
+    res.status(400).json({ error: 'Invalid page of replays.' }); return;
+  }
   const { rows } = await pool.query(`SELECT id::text, started_at AS "startedAt", duration_ms AS "durationMs",
-    outcome, boss_name AS "bossName", participants FROM boss_replays
-    WHERE ($1::boolean OR participants ? $2)
-    ORDER BY id DESC LIMIT 100`, [scope === 'all', req.auth!.username]);
+    outcome, boss_name AS "bossName", participants, ended_at + ${REPLAY_RETENTION_SQL} AS "deletesAt"
+    FROM boss_replays
+    WHERE ${LIVE_REPLAY} AND ($1::boolean OR participants ? $2)
+      AND ($3 = '' OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(participants) AS name
+                              WHERE strpos(lower(name), lower($3)) > 0))
+    ORDER BY id DESC LIMIT $4 OFFSET $5`, [scope === 'all', req.auth!.username, player, limit, offset]);
   res.json(rows);
 });
-app.get('/api/replays/:id', requireAuth, async (req, res) => {
+
+/** The stored .csr file, as bytes. The browser checks every value in it (client/src/game/replay/replayFile.ts). */
+async function sendReplayFile(req: Request, res: Response, download: boolean): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
-  if (!/^[1-9][0-9]{0,17}$/.test(String(req.params.id))) {
+  const id = String(req.params.id);
+  if (!REPLAY_ID.test(id)) {
     res.status(400).json({ error: 'Invalid replay id.' }); return;
   }
-  // One SQL statement gives a consistent view even while retention removes an old recording.
-  const { rows } = await pool.query(`SELECT r.header, c.data FROM boss_replays r
-    JOIN boss_replay_chunks c ON c.replay_id = r.id WHERE r.id = $1 ORDER BY c.chunk_index`, [req.params.id]);
+  const { rows } = await pool.query<{ data: Buffer }>(
+    `SELECT data FROM boss_replays WHERE id = $1 AND ${LIVE_REPLAY} AND octet_length(data) <= $2`,
+    [id, MAX_REPLAY_FILE_BYTES]);
   if (!rows.length) { res.status(404).json({ error: 'This replay is no longer available.' }); return; }
-  res.json({ ...rows[0].header, frames: rows.flatMap((r) => r.data.frames), events: rows.flatMap((r) => r.data.events) });
-});
+  res.setHeader('Content-Type', 'application/octet-stream');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  // The id is digits only, so the file name needs no escaping.
+  res.setHeader('Content-Disposition', download ? `attachment; filename="cse-souls-replay-${id}${REPLAY_FILE_EXTENSION}"` : 'inline');
+  res.end(rows[0].data);
+}
+app.get('/api/replays/:id', requireAuth, (req, res) => sendReplayFile(req, res, false));
+app.get('/api/replays/:id/download', requireAuth, (req, res) => sendReplayFile(req, res, true));
 
 interface AchievementRow {
   id: string;
