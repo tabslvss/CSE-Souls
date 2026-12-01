@@ -263,6 +263,8 @@ const REFUSAL_TEXT: Record<RefusalReason, string> = {
 
 /** What the world map needs to know, read fresh for every picture it draws. */
 export interface MapView {
+  /** Camera heading for a view-relative radar; the full map remains north-up. */
+  heading?: number;
   me: { x: number; z: number; yaw: number } | null;
   others: Array<{ x: number; z: number; name: string }>;
 }
@@ -825,7 +827,7 @@ export class GameClient {
     for (const avatar of this.avatars.values()) {
       if (avatar.id !== this.connection.myId) others.push({ x: avatar.x, z: avatar.z, name: avatar.info.username });
     }
-    return { me: this.connection.localPosition(), others };
+    return { me: this.connection.localPosition(), others, heading: this.yaw };
   }
 
   get vhsOn(): boolean {
