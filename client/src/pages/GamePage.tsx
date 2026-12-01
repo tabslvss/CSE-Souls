@@ -17,6 +17,7 @@ import { PartyHud, PartyMenu, partyBattleOpen } from '../components/PartyPanel';
 import { ActionGlyph, PadGlyph, useInputDevice } from '../components/InputGlyph';
 import { SettingsPanel } from '../components/SettingsPanel';
 import { WorldMap, WorldMapLegend } from '../components/WorldMap';
+import { Minimap } from '../components/Minimap';
 import { getInputDevice } from '../game/inputDevice';
 import { useSession } from '../session';
 import { useSettings } from '../settings';
@@ -532,6 +533,7 @@ export function GamePage() {
       <div ref={plateRef} className="game__plates" />
 
       <div className="game__hud">
+        {status === 'open' && !mapShown && !graceShown && !settingsShown && !pauseShown && <Minimap view={mapView} lit={hud?.graces ?? []} />}
         <PartyHud state={party} battle={partyBattle} vitals={hud?.partyVitals ?? []} showActivity={!pauseShown} />
         <div className="game__vitals">
           <div className="game__flask">

@@ -1,0 +1,19 @@
+.minimap {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  left: max(14px, env(safe-area-inset-left));
+  width: clamp(140px, 19vw, 220px);
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  pointer-events: none;
+  user-select: none;
+  color: #eddbac;
+  text-shadow: 0 2px 3px #000;
+}
+.minimap canvas { width: 100%; height: auto; aspect-ratio: 1; filter: drop-shadow(0 3px 8px #0009); }
+.minimap__region { max-width: 100%; text-align: center; font-size: .9rem; line-height: 1.2; }
+.minimap__hint { color: #c8c3af; font: 11px sans-serif; }
+.minimap + .game__party-hud { top: calc(max(14px, env(safe-area-inset-top)) + clamp(140px, 19vw, 220px) + 52px); }
+@media (max-height: 520px) { .minimap { width: 130px; top: 8px; left: 8px; } .minimap__hint { display: none; } }
+@media (max-height: 520px) { .minimap + .game__party-hud { top: 170px; } }
